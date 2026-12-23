@@ -1,0 +1,880 @@
+%% =====================================================================
+%%  Rapport : Audit et sécurisation de DemosVote
+%%  Compilation : pdfLaTeX (Overleaf). Captures : dossier  images/
+%%  Nom attendu des captures : voir l'encadré gris de chaque figure
+%%  (ex. images/remix-F8-apres.png). Tant que le fichier n'existe pas,
+%%  un cadre « emplacement de capture » s'affiche à la place.
+%% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm,headheight=14pt]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+\setlength{\parindent}{0pt}
+\renewcommand{\_}{\textunderscore\allowbreak{}}   % permet de couper les noms avec _
+\emergencystretch=4em
+\sloppy
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- Couleurs ----------
+\definecolor{critique}{HTML}{B71C1C}
+\definecolor{elevee}{HTML}{E65100}
+\definecolor{moyenne}{HTML}{F9A825}
+\definecolor{mineure}{HTML}{2E7D32}
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{accent}{HTML}{1F3A5F}
+\definecolor{remixc}{HTML}{0B6E99}
+\definecolor{forgec}{HTML}{6A1B9A}
+
+\newcommand{\sevCrit}{\textcolor{critique}{\textbf{Critique}}}
+\newcommand{\sevElev}{\textcolor{elevee}{\textbf{Élevée}}}
+\newcommand{\sevMoy}{\textcolor{moyenne!80!black}{\textbf{Moyenne}}}
+\newcommand{\sevMin}{\textcolor{mineure}{\textbf{Mineure}}}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[À COMPLÉTER : #1]}}}
+\newcommand{\ligne}[1]{\textit{L.\,#1}}
+\newcommand{\ok}{\textcolor{mineure}{\textbf{Bloquée}}}
+
+% ---------- Emplacements de captures ----------
+% \capture{couleur}{type}{fichier-sans-extension}{légende}
+\newcommand{\capture}[4]{%
+\begin{figure}[H]
+\centering
+\IfFileExists{images/#3.png}{%
+  \includegraphics[width=0.92\textwidth]{images/#3.png}}{%
+  \fcolorbox{#1}{gray!8}{\parbox[c][4.2cm][c]{0.88\textwidth}{\centering
+    \textcolor{#1}{\textbf{\large Emplacement : capture #2}}\\[4pt]
+    {\small Fichier attendu : \texttt{images/#3.png}}\\[2pt]
+    {\small\itshape #4}}}}
+\caption{#4}
+\end{figure}}
+\newcommand{\captureRemix}[2]{\capture{remixc}{Remix IDE}{#1}{#2}}
+\newcommand{\captureForge}[2]{\capture{forgec}{Foundry}{#1}{#2}}
+
+% ---------- Fiche de faille (Étape 1) ----------
+% #1 N°, #2 titre, #3 emplacement, #4 catégorie, #5 sévérité,
+% #6 description, #7 impact, #8 référence OWASP
+\newcommand{\fiche}[8]{%
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{3.3cm}X@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{\large\textcolor{accent}{#1} --- #2}}\\
+\midrule
+Emplacement & #3\\
+Catégorie & #4\\
+Sévérité & #5\\
+Description & #6\\
+Impact potentiel & #7\\
+Référence OWASP & #8\\
+\bottomrule
+\end{tabularx}
+\end{table}}
+
+% ---------- Fiche d'attaque (Étape 2) ----------
+% #1 titre, #2 objectif, #3 conditions, #4 étapes, #5 observation, #6 capture
+\newcommand{\attaque}[6]{%
+\subsection{Attaque sur #1}
+\paragraph{Objectif.} #2
+\paragraph{Conditions préalables.} #3
+\paragraph{Étapes.} #4
+\paragraph{Comportement observé.} #5
+#6
+}
+
+% ---------- Code ----------
+\lstdefinelanguage{Solidity}{
+  keywords={pragma,solidity,contract,function,public,private,external,internal,view,returns,
+            return,if,else,for,require,emit,event,struct,mapping,address,uint,bool,string,memory,
+            storage,constructor,modifier,delete,msg,block,true,false,import,is,immutable,constant,
+            revert,error,calldata,enum,interface,new,assertEq,assertFalse,assertTrue},
+  keywordstyle=\color{blue!60!black}\bfseries,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  commentstyle=\color{green!40!black}\itshape,
+  morestring=[b]",
+  stringstyle=\color{red!60!black},
+  sensitive=true
+}
+\lstset{
+  language=Solidity,
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=leftline,
+  framerule=2pt,
+  rulecolor=\color{accent},
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  xleftmargin=1.6em,
+  tabsize=2,
+  showstringspaces=false,
+  columns=fullflexible,
+  captionpos=b,
+  aboveskip=0.8em,
+  belowskip=0.6em
+}
+
+% ---------- En-têtes ----------
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small DemosVote --- Audit et sécurisation}
+\rhead{\small\leftmark}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+
+\begin{document}
+
+% ======================= PAGE DE GARDE =======================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+{\large \todo{Établissement / Faculté}\par}
+\vspace{0.4cm}
+{\large Module : Sécurité Blockchain et Contrats Intelligents\par}
+\vfill
+{\color{accent}\rule{\textwidth}{1.6pt}}\\[0.9cm]
+{\Huge\bfseries\color{accent} Audit et sécurisation\\[0.2cm] d'un système de vote électronique\par}
+\vspace{0.6cm}
+{\Large \textsc{DemosVote} --- Vote décentralisé et transparent\\ sur la blockchain\par}
+\vspace{0.4cm}
+{\color{accent}\rule{\textwidth}{1.6pt}}
+\vfill
+{\large \textbf{Réalisé par}\\[0.2cm]
+\todo{Nom Prénom 1}\\ \todo{Nom Prénom 2}\\ \todo{Nom Prénom 3}\par}
+\vspace{0.8cm}
+{\large \textbf{Encadrant :} \todo{Nom de l'enseignant}\par}
+\vspace{0.8cm}
+{\large Dépôt Git : \todo{lien du dépôt}\par}
+\vfill
+{\large Année universitaire \todo{20XX--20XX} \quad --- \quad \todo{date de remise}\par}
+\end{titlepage}
+
+% ======================= RÉSUMÉ =======================
+\section*{Résumé}
+\addcontentsline{toc}{section}{Résumé}
+Ce rapport présente l'audit complet du contrat intelligent \textsc{DemosVote}, un système de vote électronique décentralisé dont le code source contient des vulnérabilités délibérées. Notre démarche suit quatre étapes : \textbf{(1)} un audit manuel qui identifie \textbf{13 failles} (7 critiques, 2 élevées, 4 moyennes), classées selon l'OWASP Smart Contract Top~10 ; \textbf{(2)} un contrat d'attaque, \texttt{DemosVote\_Attaquant.sol}, qui démontre l'exploitation de chacune d'elles ; \textbf{(3)} une version corrigée, \texttt{DemosVote\_Securise.sol}, qui conserve toutes les fonctionnalités métier ; \textbf{(4)} des tests de résistance qui rejouent les mêmes attaques contre la version corrigée.
+
+Les preuves sont reproductibles : \textbf{42 tests Foundry} (18 contre le contrat vulnérable, où chaque attaque aboutit ; 24 contre le contrat sécurisé, où chaque attaque est bloquée) s'exécutent avec succès, et le contrat sécurisé atteint \textbf{100\,\% de couverture de lignes} (93,65\,\% des branches). Les observations pas à pas ont été réalisées dans Remix IDE. Nous identifions enfin les limites résiduelles de la solution, notamment le secret du vote et la confiance accordée à l'administrateur.
+
+\medskip
+\textbf{Mots-clés :} blockchain, Solidity, contrôle d'accès, vote électronique, audit de sécurité, Foundry, Remix.
+
+\newpage
+\tableofcontents
+\newpage
+\listoffigures
+\newpage
+
+% ======================= INTRODUCTION =======================
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+\markboth{Introduction}{}
+\setcounter{section}{0}
+
+\subsection*{Contexte et enjeux}
+Le vote électronique repose sur une exigence simple à énoncer et difficile à garantir : \emph{chaque électeur autorisé vote une fois, nul ne peut modifier les résultats, et chacun peut vérifier le décompte}. La blockchain semble répondre naturellement à ce besoin grâce à la publicité et à l'immuabilité de son registre. Mais un contrat intelligent est un programme public, appelable par n'importe qui, et dont les erreurs, une fois déployé, ne se corrigent pas. Une simple fonction oubliée sans contrôle d'accès suffit à ruiner l'intégrité d'un scrutin entier.
+
+\subsection*{Objectifs}
+Le projet consiste à auditer un contrat de vote volontairement vulnérable, à prouver que ses failles sont exploitables, à le corriger sans changer ses fonctionnalités, puis à démontrer que la version corrigée résiste aux mêmes attaques.
+
+\subsection*{Périmètre et environnement}
+\begin{itemize}[nosep]
+  \item \textbf{Code audité} : un seul fichier, \texttt{DemosVote\_vulnerable.sol} (Solidity 0.8.20, \textasciitilde150 lignes).
+  \item \textbf{Remix IDE} (machine virtuelle Remix) : observation pas à pas des attaques et captures d'écran.
+  \item \textbf{Foundry} (\texttt{forge}, Solc 0.8.20) : tests automatisés, reproductibles, avec traces d'exécution et mesure de couverture.
+  \item \textbf{Référentiel} : OWASP Smart Contract Top~10 \todo{préciser la version utilisée en cours}.
+\end{itemize}
+
+\subsection*{Spécifications fonctionnelles à préserver}
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{4.2cm}X@{}}
+\toprule
+Fonctionnalité & Description\\
+\midrule
+Création d'un scrutin & L'autorité définit une question, des options et une période de vote\\
+Enregistrement des électeurs & Seuls les électeurs autorisés et inscrits peuvent participer\\
+Expression du vote & Chaque électeur choisit une option et ne vote qu'une seule fois\\
+Consultation des résultats & Chiffres visibles publiquement pendant et après le scrutin\\
+Clôture automatique & Passé la date limite, plus aucun vote n'est accepté\\
+Intégrité & Aucune modification ni suppression de vote n'est possible\\
+Transparence & Historique des votes et résultats finaux vérifiables\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Organisation du rapport}
+Les sections~1 à~4 correspondent aux quatre étapes du sujet : audit manuel, attaques, corrections, tests de résistance. Une conclusion dresse le bilan et les limites. Les annexes décrivent la structure du dépôt Git et les commandes permettant de reproduire tous les résultats.
+
+\newpage
+\section{Étape 1 --- Audit manuel et classification des failles}
+\markboth{Étape 1 : audit manuel}{}
+Cette première étape consiste à lire le contrat fonction par fonction, à comprendre l'intention de chaque ligne, puis à relever tout écart entre ce que le code \emph{fait} et ce qu'il \emph{devrait} faire d'après les spécifications.
+
+\subsection{Extraits du code audité}
+Les cinq fonctions ci-dessous concentrent l'essentiel des problèmes. On y remarque d'emblée qu'aucune n'interroge l'identité de l'appelant.
+
+\begin{lstlisting}[caption={Extraits de \texttt{DemosVote\_vulnerable.sol} (commentaires de repérage ajoutés).},label={lst:vuln}]
+function inscrireElecteur(address compte) public {       // F7 : ouverte a tous
+    electeurs[compte].estInscrit = true;
+    electeurs[compte].aVote = false;                     // F8 : remet le drapeau a zero
+    emit ElecteurInscrit(compte);
+}
+function desinscrireElecteur(address compte) public {    // F9
+    delete electeurs[compte];                            // efface meme apres un vote
+}
+function prolongerVote(uint nouvellesHeures) public {    // F6
+    scrutin.dateFin = block.timestamp + nouvellesHeures * 1 hours;
+}
+function modifierAdministrateur(address nouveauAdmin) public {  // F10
+    administrateur = nouveauAdmin;
+}
+function annulerScrutin() public {                       // F11
+    scrutin.estActif = false;
+}
+\end{lstlisting}
+
+\subsection{Méthodologie et constat principal}
+Nous avons relu le contrat fonction par fonction en nous posant, pour chacune, les questions : \emph{qui peut l'appeler ?}, \emph{dans quel état du scrutin ?}, \emph{avec quelles entrées ?}, \emph{quel invariant métier peut être cassé ?}
+
+\paragraph{Constat racine.} La variable \texttt{administrateur} est déclarée dans le constructeur mais \textbf{n'est jamais utilisée} dans aucune vérification : il n'existe ni modificateur \texttt{onlyAdmin}, ni \texttt{require(msg.sender == administrateur)}. De même, \texttt{scrutin.createur} est stocké mais jamais contrôlé. Toutes les fonctions sensibles sont donc \texttt{public} sans restriction, ce qui est à l'origine de la majorité des failles ci-dessous.
+
+\subsection{Synthèse des failles}
+\begin{longtable}{@{}p{0.9cm}p{4.1cm}p{3.6cm}p{1.9cm}p{2.0cm}@{}}
+\toprule
+\textbf{N°} & \textbf{Fonction} & \textbf{Catégorie} & \textbf{Sévérité} & \textbf{OWASP}\\
+\midrule
+\endhead
+F1  & \texttt{creerScrutin} & Contrôle d'accès & \sevCrit & SC01\\
+F2  & \texttt{creerScrutin} & Logique métier / intégrité & \sevElev & SC03\\
+F3  & \texttt{creerScrutin} & Validation des entrées, DoS & \sevMoy & SC04, SC10\\
+F4  & \texttt{cloturerScrutin} & Contrôle d'accès, logique & \sevCrit & SC01, SC03\\
+F5  & \texttt{cloturerScrutin} & Logique métier & \sevMoy & SC03\\
+F6  & \texttt{prolongerVote} & Contrôle d'accès, logique & \sevCrit & SC01, SC03\\
+F7  & \texttt{inscrireElecteur} & Contrôle d'accès & \sevCrit & SC01\\
+F8  & \texttt{inscrireElecteur} & Logique métier (double vote) & \sevCrit & SC03\\
+F9  & \texttt{desinscrireElecteur} & Contrôle d'accès, intégrité & \sevCrit & SC01, SC03\\
+F10 & \texttt{modifierAdministrateur} & Contrôle d'accès & \sevCrit & SC01\\
+F11 & \texttt{annulerScrutin} & Contrôle d'accès & \sevElev & SC01\\
+F12 & \texttt{voter}, \texttt{electeurs} & Autre : confidentialité du vote & \sevMoy & --\\
+F13 & Contrat entier & Autre : traçabilité, unicité réelle & \sevMoy & SC03\\
+\bottomrule
+\end{longtable}
+
+\paragraph{Répartition par sévérité.}
+\begin{center}
+\begin{tabular}{@{}lcl@{}}
+\toprule
+\textbf{Sévérité} & \textbf{Nombre} & \textbf{Failles}\\
+\midrule
+\sevCrit & 7 & F1, F4, F6, F7, F8, F9, F10\\
+\sevElev & 2 & F2, F11\\
+\sevMoy & 4 & F3, F5, F12, F13\\
+\sevMin & 0 & ---\\
+\midrule
+\textbf{Total} & \textbf{13} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+Le contrôle d'accès (SC01) est la catégorie dominante : à lui seul il explique neuf des treize failles.
+
+\subsection{Fiches détaillées}
+
+\fiche{F1}{Création de scrutin sans contrôle d'accès}
+{\texttt{creerScrutin()}, \ligne{47}--\ligne{65}}
+{Contrôle d'accès}
+{\sevCrit}
+{La fonction est \texttt{public} sans aucune vérification de l'appelant. N'importe quelle adresse peut créer un scrutin, y compris pendant qu'un scrutin est en cours, et écraser question, options, dates, \texttt{estActif} et \texttt{createur}.}
+{Un attaquant remplace le scrutin légitime par le sien, redéfinit les options et la durée, et devient \texttt{createur}. Le résultat du scrutin devient manipulable par un tiers.}
+{SC01 --- Access Control Vulnerabilities}
+
+\fiche{F2}{Écrasement du scrutin : état non réinitialisé}
+{\texttt{creerScrutin()}, \ligne{47}--\ligne{65} (boucle d'initialisation \ligne{60}--\ligne{62})}
+{Logique métier / intégrité des données}
+{\sevElev}
+{La fonction ne remet à zéro que \texttt{resultats[0..options.length-1]}. Elle ne réinitialise ni \texttt{totalVotes}, ni \texttt{electeurs[...].aVote}, ni les compteurs des indices supérieurs à la nouvelle taille du tableau d'options. Un nouveau scrutin hérite donc d'un état incohérent.}
+{\texttt{totalVotes} ne correspond plus à la somme des \texttt{resultats} ; des électeurs ayant déjà voté sont bloqués dans le nouveau scrutin, ou d'anciens votes restent comptés. Les résultats ne sont plus fiables.}
+{SC03 --- Logic Errors}
+
+\fiche{F3}{Absence de validation des paramètres, boucles non bornées}
+{\texttt{creerScrutin()} \ligne{47}--\ligne{65} et \texttt{cloturerScrutin()} \ligne{67}--\ligne{79}}
+{Validation des entrées / déni de service}
+{\sevMoy}
+{Aucune vérification : \texttt{dureeHeures} peut valoir 0 (scrutin expiré dès sa création), \texttt{options} peut être vide (la clôture provoque alors un revert) ou ne contenir qu'un choix, et la taille du tableau n'est pas bornée. Les boucles de \texttt{creerScrutin} et \texttt{cloturerScrutin} parcourent tout le tableau.}
+{Scrutin sans choix réel, expiré dès sa création, ou impossible à clôturer. Le coût de la clôture croît linéairement avec le nombre d'options ; en pratique, un dépassement de la limite de gaz par ce seul biais est peu réaliste, car écrire les options à la création coûte bien plus cher que les lire à la clôture (risque de DoS théorique, d'où la sévérité Moyenne).}
+{SC04 --- Lack of Input Validation ; SC10 --- Denial of Service}
+
+\fiche{F4}{Clôture sans contrôle d'accès ni condition temporelle}
+{\texttt{cloturerScrutin()}, \ligne{67}--\ligne{79}}
+{Contrôle d'accès / logique métier}
+{\sevCrit}
+{N'importe qui peut clôturer le scrutin, à tout moment, avant \texttt{dateFin}. Aucun \texttt{require} ne vérifie l'appelant ni le temps. La clôture n'est pas automatique : \texttt{estActif} ne passe à \texttt{false} que par appel manuel.}
+{Un attaquant ferme le vote dès l'ouverture et empêche les électeurs de voter (censure). Inversement, si personne ne clôture, \texttt{estActif} reste \texttt{true} indéfiniment (voir F6).}
+{SC01 --- Access Control ; SC03 --- Logic Errors}
+
+\fiche{F5}{Calcul du gagnant erroné et clôture rejouable}
+{\texttt{cloturerScrutin()}, \ligne{67}--\ligne{79} (recherche du gagnant)}
+{Logique métier}
+{\sevMoy}
+{(i) Si aucun vote n'a été exprimé, l'option~0 est annoncée gagnante avec 0 voix. (ii) En cas d'égalité, la première option l'emporte silencieusement. (iii) La fonction peut être rappelée indéfiniment et réémet \texttt{ResultatFinal} à chaque fois. (iv) Si le scrutin n'a jamais été créé (\texttt{options} vide), \texttt{scrutin.options[0]} provoque un revert.}
+{Événement \texttt{ResultatFinal} trompeur ou multiple, pouvant servir de preuve erronée du résultat officiel.}
+{SC03 --- Logic Errors}
+
+\fiche{F6}{Prolongation illimitée du vote}
+{\texttt{prolongerVote()}, \ligne{81}--\ligne{83}}
+{Contrôle d'accès / logique métier}
+{\sevCrit}
+{La fonction est publique, sans condition de rôle ni d'état : elle redéfinit \texttt{dateFin = block.timestamp + nouvellesHeures * 1 hours}. Elle peut être appelée après l'expiration, tant que \texttt{estActif} est \texttt{true}, et indéfiniment. Avec \texttt{nouvellesHeures = 0}, elle permet aussi de raccourcir le scrutin à l'instant présent.}
+{Le scrutin ne se termine jamais (violation de la « clôture automatique »), ou est coupé prématurément. Un attaquant peut attendre le résultat souhaité, voire prolonger jusqu'à ce que ses électeurs fantômes aient voté.}
+{SC01 --- Access Control ; SC03 --- Logic Errors}
+
+\fiche{F7}{Inscription des électeurs ouverte à tous}
+{\texttt{inscrireElecteur()}, \ligne{88}--\ligne{92}}
+{Contrôle d'accès}
+{\sevCrit}
+{Aucune restriction d'appelant : n'importe qui peut inscrire n'importe quelle adresse, y compris lui-même ou des milliers d'adresses créées pour l'occasion. Aucun événement ne distingue une inscription légitime d'une inscription frauduleuse.}
+{Création d'électeurs fantômes (attaque Sybil) ; l'attaquant fabrique autant de voix qu'il le souhaite et fait basculer le résultat. La règle « seuls les électeurs autorisés votent » est inopérante.}
+{SC01 --- Access Control Vulnerabilities}
+
+\fiche{F8}{Réinscription remettant \texttt{aVote} à \texttt{false} : double vote}
+{\texttt{inscrireElecteur()}, \ligne{90} (\texttt{aVote = false})}
+{Logique métier (intégrité des données)}
+{\sevCrit}
+{La fonction remet inconditionnellement \texttt{aVote = false}. Un électeur qui a déjà voté peut appeler \texttt{inscrireElecteur(msg.sender)} puis voter de nouveau. Le premier vote reste compté dans \texttt{resultats} et \texttt{totalVotes} : les votes ne sont jamais annulés.}
+{Un même électeur vote autant de fois qu'il le veut, en répétant \emph{inscrire $\rightarrow$ voter}. La garantie « un seul vote par électeur » est violée.}
+{SC03 --- Logic Errors (combiné à SC01)}
+
+\fiche{F9}{Désinscription sans contrôle, après un vote}
+{\texttt{desinscrireElecteur()}, \ligne{94}--\ligne{96}}
+{Contrôle d'accès / intégrité des données}
+{\sevCrit}
+{Tout le monde peut supprimer n'importe quel électeur via \texttt{delete electeurs[compte]}. Si l'électeur a déjà voté, son enregistrement (\texttt{aVote}, \texttt{voteChoisi}) disparaît, mais son vote reste dans \texttt{resultats} et \texttt{totalVotes}. Le registre et les compteurs deviennent incohérents.}
+{Privation du droit de vote d'électeurs légitimes (censure ciblée) ; perte de la preuve qu'un électeur a voté ; combinée à F7/F8, permet de réinscrire l'adresse et de lui faire revoter.}
+{SC01 --- Access Control ; SC03 --- Logic Errors}
+
+\fiche{F10}{Prise de contrôle du rôle d'administrateur}
+{\texttt{modifierAdministrateur()}, \ligne{139}--\ligne{141}}
+{Contrôle d'accès}
+{\sevCrit}
+{La fonction est publique : n'importe qui devient \texttt{administrateur}. Aucune vérification d'adresse nulle, aucun mécanisme de transfert en deux étapes, aucun événement émis.}
+{Un attaquant s'approprie le rôle d'administrateur. Même si les autres fonctions étaient protégées par \texttt{onlyAdmin}, la protection serait contournée. L'adresse zéro peut aussi verrouiller définitivement l'administration.}
+{SC01 --- Access Control Vulnerabilities}
+
+\fiche{F11}{Annulation du scrutin par n'importe qui}
+{\texttt{annulerScrutin()}, \ligne{143}--\ligne{145}}
+{Contrôle d'accès}
+{\sevElev}
+{Fonction publique qui met \texttt{estActif = false} sans condition, sans événement et sans trace. L'annulation est silencieuse et peut intervenir à tout moment, y compris après le dépouillement.}
+{Interruption arbitraire du vote (déni de service) ; impossible de distinguer une annulation légitime d'une attaque. Combinée à F1, le scrutin peut être relancé par un attaquant.}
+{SC01 --- Access Control Vulnerabilities}
+
+\fiche{F12}{Confidentialité du vote non garantie}
+{\texttt{voter()} \ligne{101}--\ligne{119}, mapping public \texttt{electeurs} (\ligne{30}), événement \texttt{VoteExprime}}
+{Autre : confidentialité / vie privée}
+{\sevMoy}
+{Le choix de chaque électeur est stocké dans \texttt{voteChoisi}, lisible via le getter public \texttt{electeurs(address)}, et l'événement \texttt{VoteExprime(msg.sender, indexOption)} associe publiquement l'adresse et l'option choisie.}
+{Vote non secret : possibilités de pression, de corruption (achat de vote) et de coercition. Une conception résistante utiliserait un schéma \emph{commit-reveal} ou une preuve à divulgation nulle.}
+{Hors Top~10 (limite de conception)}
+
+\fiche{F13}{Absence de traçabilité et d'unicité réelle des électeurs}
+{Ensemble du contrat (\texttt{annulerScrutin}, \texttt{prolongerVote}, \texttt{desinscrireElecteur}, \texttt{modifierAdministrateur}) et \texttt{obtenirResultat()}}
+{Autre : transparence et identité}
+{\sevMoy}
+{(i) Aucun événement n'est émis pour la désinscription, la prolongation, l'annulation ou le changement d'administrateur : l'historique n'est pas vérifiable. (ii) Le contrat ne peut pas garantir qu'une adresse correspond à une personne réelle ; l'unicité dépend entièrement de l'enregistrement par une autorité de confiance. (iii) \texttt{obtenirResultat} ne vérifie pas l'indice et renvoie 0 pour une option inexistante.}
+{Impossible d'auditer a posteriori les actions sensibles ; une personne disposant de plusieurs adresses peut voter plusieurs fois si l'inscription n'est pas contrôlée off-chain.}
+{SC03 --- Logic Errors ; limite de conception}
+
+\subsection{Réponses aux questions d'audit}
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm}X@{}}
+\toprule
+\textbf{Question} & \textbf{Réponse}\\
+\midrule
+Qui peut créer un scrutin ? & Tout le monde, même pendant un scrutin en cours (F1, F2).\\
+Qui peut inscrire/désinscrire ? & Tout le monde, y compris soi-même ou un électeur ayant déjà voté (F7, F9).\\
+Prolongation indéfinie ? & Oui, par n'importe qui, même après la date de fin (F6).\\
+Vote hors dates ? & Les dates sont vérifiées dans \texttt{voter}, mais elles sont modifiables par tous (F6) et \texttt{estActif} ne se ferme pas automatiquement (F4).\\
+Plusieurs votes avec adresses différentes ? & Oui : aucune unicité réelle, et inscription ouverte (F7, F13).\\
+Résultats modifiables directement ? & Pas directement (\texttt{resultats} est interne), mais indirectement via F8, F9 et F2.\\
+Électeur désinscrit après avoir voté ? & Son vote reste compté alors que son enregistrement disparaît (F9).\\
+Administrateur protégé ? & Non : aucune fonction ne vérifie \texttt{administrateur} (F10).\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\newpage
+\section{Étape 2 --- Contrat d'attaque et comportement du contrat vulnérable}
+\markboth{Étape 2 : attaques}{}
+Prouver qu'une faille existe ne suffit pas : il faut montrer qu'elle est \emph{exploitable}. Pour chacune des treize failles, nous avons écrit une fonction d'attaque dans \texttt{DemosVote\_Attaquant.sol}, puis observé précisément la réaction du contrat vulnérable.
+
+\begin{lstlisting}[caption={Extrait de \texttt{DemosVote\_Attaquant.sol} : l'attaque F8 (double vote) et l'électeur fantôme de F7.},label={lst:att}]
+// F8 : un seul electeur (ce contrat) vote n fois
+function attaqueF8_doubleVote(uint option, uint fois) external {
+    for (uint i = 0; i < fois; i++) {
+        cible.inscrireElecteur(address(this)); // remet aVote = false
+        cible.voter(option);
+    }
+}
+
+// F7 : electeur fantome jetable, controle par l'attaquant
+contract Fantome {
+    function voter(IDemosVote cible, uint option) external {
+        cible.voter(option);
+    }
+}
+\end{lstlisting}
+
+\subsection{Environnement et méthode}
+\begin{itemize}[nosep]
+  \item \textbf{Contrat d'attaque} : \texttt{DemosVote\_Attaquant.sol}, une fonction \texttt{attaqueFx\_...} par faille. Il s'appuie sur une interface \texttt{IDemosVote} afin d'être \emph{réutilisé tel quel} contre la version sécurisée (Étape 4).
+  \item \textbf{Observation} : Remix IDE (déploiement du contrat vulnérable, puis de l'attaquant avec l'adresse du contrat cible ; captures d'écran des transactions et de l'état).
+  \item \textbf{Preuve reproductible} : 18 tests Foundry (\texttt{test/DemosVote\_Vulnerable.t.sol}). Un test \emph{passe} lorsque l'attaque \emph{réussit}. Résultat : \texttt{18 passed; 0 failed} (\texttt{forge test}, Solc 0.8.20).
+  \item \textbf{Scénario de départ} : l'administrateur crée le scrutin « Adopter le budget ? » (options : Pour, Contre, Abstention ; 24~h) et inscrit trois électeurs légitimes (Alice, Bob, Carol). L'attaquant est un compte externe qui déploie le contrat d'attaque.
+\end{itemize}
+
+\captureForge{forge-vulnerable-global}{Sortie de \texttt{forge test} sur le contrat vulnérable : 18 tests réussis (chaque attaque aboutit)}
+
+\subsection{Synthèse des attaques}
+\begin{longtable}{@{}p{0.9cm}p{4.9cm}p{5.6cm}p{2.2cm}@{}}
+\toprule
+\textbf{Faille} & \textbf{Fonction d'attaque} & \textbf{Résultat observé} & \textbf{Succès}\\
+\midrule
+\endhead
+F1 & \texttt{attaqueF1\_ecraserScrutin} & Question et options remplacées, \texttt{createur} = contrat attaquant & Oui\\
+F2 & \texttt{attaqueF2\_etatIncoherent} & \texttt{totalVotes}~=~1 alors que les résultats visibles valent 0 ; Alice bloquée (« A deja vote ») & Oui\\
+F3 & \texttt{attaqueF3a/b/c} & Vote refusé (« Vote ferme ») ; clôture en revert (panic 0x32) ; gaz de clôture croissant & Oui\\
+F4 & \texttt{attaqueF4\_cloturerTropTot} & Clôture à l'ouverture ; vote refusé (« Le scrutin n'est pas actif ») & Oui\\
+F5 & \texttt{cloturerScrutin} (sans condition) & \texttt{ResultatFinal("Pour", 0)} sans vote ; égalité 1--1 tranchée pour l'option~0 ; événement réémis & Oui\\
+F6 & \texttt{attaqueF6\_prolonger} & Vote rouvert après expiration, indéfiniment ; ou raccourci avec 0 & Oui\\
+F7 & \texttt{attaqueF7\_creer/faireVoterFantomes} & 5 électeurs fantômes : 5 voix pour l'option~1 & Oui\\
+F8 & \texttt{attaqueF8\_doubleVote} & 1 électeur : 4 voix ; \texttt{totalVotes}~=~4 & Oui\\
+F9 & \texttt{attaqueF9\_desinscrire} & Bob effacé mais son vote reste compté ; Carol censurée (« Non inscrit ») ; Bob revote & Oui\\
+F10 & \texttt{attaqueF10\_prendreAdmin} & \texttt{administrateur} = contrat attaquant & Oui\\
+F11 & \texttt{attaqueF11\_annuler} & Scrutin annulé sans aucun événement ; vote refusé & Oui\\
+F12 & \texttt{attaqueF12\_espionner} & Choix d'Alice lu on-chain (index~2) ; événement \texttt{VoteExprime} public & Oui\\
+F13 & Appels F6, F9, F10, F11 & Aucun événement émis ; \texttt{obtenirResultat(99)} renvoie 0 & Oui\\
+\bottomrule
+\end{longtable}
+
+\attaque{F1 --- Création de scrutin par un tiers}
+{Détourner le scrutin en cours (autre question, autres options, autre durée).}
+{Aucune : un compte quelconque suffit.}
+{(1) Déployer \texttt{DemosVoteAttaquant} avec l'adresse de la cible. (2) Appeler \texttt{attaqueF1\_ecraserScrutin("Scrutin detourne", ["Candidat pirate","Autre"], 1)}.}
+{La transaction \textbf{réussit}. \texttt{obtenirQuestion()} renvoie la question de l'attaquant, \texttt{obtenirOptions()} n'a plus que 2 éléments, \texttt{scrutin.createur} vaut l'adresse du contrat attaquant. Événement \texttt{ScrutinCree} émis. Test : \texttt{test\_F1\_nimporte\_qui\_ecrase\_le\_scrutin}.}
+{\captureRemix{remix-F1}{Remix : appel de creerScrutin par le contrat attaquant, puis lecture de la nouvelle question}}
+
+
+\attaque{F2 --- État incohérent après écrasement}
+{Corrompre les compteurs et bloquer les électeurs sans toucher directement aux résultats.}
+{Un vote déjà exprimé (Alice a voté « Abstention », index~2).}
+{(1) Alice vote pour l'option~2. (2) L'attaquant appelle \texttt{attaqueF2\_etatIncoherent()} (nouveau scrutin à 2 options).}
+{\texttt{totalVotes} reste à 1 alors que \texttt{obtenirResultat(0)+obtenirResultat(1)} = 0 ; \texttt{obtenirResultat(2)} vaut encore 1 (compteur d'une option qui n'existe plus) ; Alice ne peut plus voter : revert \texttt{"A deja vote"}. Test : \texttt{test\_F2\_etat\_incoherent\_apres\_ecrasement}.}
+{\captureRemix{remix-F2}{Remix : totalVotes = 1 alors que le nouveau scrutin est vide ; Alice bloquée (« A deja vote »)}}
+
+
+\attaque{F3 --- Paramètres non validés}
+{Créer un scrutin inutilisable ou impossible à clôturer.}
+{Aucune.}
+{(a) \texttt{attaqueF3a\_dureeNulle()} : durée de 0~h. (b) \texttt{attaqueF3b\_sansOption()} : tableau d'options vide. (c) \texttt{attaqueF3c\_nOptions(n)} pour $n=10$ puis $n=500$, puis clôture.}
+{(a) Après un bloc, \texttt{voter} échoue avec \texttt{"Vote ferme"}. (b) \texttt{voter(0)} échoue avec \texttt{"Option invalide"} et \texttt{cloturerScrutin()} échoue avec un \emph{panic} (accès hors limites, code 0x32). (c) Gaz de la clôture : \textbf{10\,751} pour 10 options contre \textbf{251\,301} pour 500 options, soit un coût linéaire (environ 500 gaz par option). Remarque : écrire une option en stockage coûte environ 20\,000 gaz, donc l'attaquant dépense bien plus à la création que le coût imposé à la clôture : le DoS par gaz n'est pas réaliste seul. Tests : \texttt{test\_F3a/b/c\_...}.}
+{\captureRemix{remix-F3}{Remix : durée nulle, scrutin sans option (Panic à la clôture) et coût en gaz de la clôture pour 10 puis 500 options}}
+
+
+\attaque{F4 --- Clôture prématurée (censure)}
+{Empêcher les électeurs de voter.}
+{Aucune.}
+{(1) Le scrutin vient d'être ouvert. (2) L'attaquant appelle \texttt{attaqueF4\_cloturerTropTot()}.}
+{\texttt{estActif} passe à \texttt{false} ; \texttt{ResultatFinal} est émis ; tout vote ultérieur échoue avec \texttt{"Le scrutin n'est pas actif"}. Test : \texttt{test\_F4\_cloture\_prematuree\_par\_un\_tiers}.}
+{\captureRemix{remix-F4}{Remix : clôture par un tiers, puis vote d'Alice refusé (« Le scrutin n'est pas actif »)}}
+
+
+\attaque{F5 --- Gagnant erroné et clôture rejouable}
+{Faire annoncer un résultat officiel trompeur.}
+{Aucune (zéro vote) ou une égalité.}
+{(1) Sans aucun vote, appeler \texttt{cloturerScrutin()}. (2) Cas d'égalité : Alice vote~0, Bob vote~1, puis clôture. (3) Appeler à nouveau la clôture.}
+{Événement \texttt{ResultatFinal("Pour", 0)} sans aucun vote ; en cas d'égalité 1--1, \texttt{ResultatFinal("Pour", 1)} sans signalement de l'égalité ; le second appel réussit et réémet l'événement. Tests : \texttt{test\_F5\_...}.}
+{\captureRemix{remix-F5}{Remix : événement ResultatFinal avec zéro vote, rejeu de la clôture et cas d'égalité}}
+
+
+\attaque{F6 --- Prolongation illimitée / raccourcissement}
+{Garder le vote ouvert aussi longtemps que nécessaire, ou le couper.}
+{Aucune. Le scrutin est actif et la date de fin est dépassée (ou non).}
+{(1) Avancer le temps de 25~h : \texttt{voter} échoue (\texttt{"Vote ferme"}). (2) \texttt{attaqueF6\_prolonger(2)}. (3) Alice vote avec succès. (4) Répéter après 3~h de plus. (5) Variante : \texttt{attaqueF6\_prolonger(0)} coupe le vote.}
+{Le vote rouvre à chaque appel : Alice puis Bob votent bien après la date initiale (\texttt{resultats[0]} = 2). Avec 0, le vote suivant échoue (\texttt{"Vote ferme"}). Aucun événement. Tests : \texttt{test\_F6\_...}.}
+{\captureRemix{remix-F6}{Remix : vote refusé après la date de fin, prolongation par l'attaquant, vote accepté}}
+
+
+\attaque{F7 --- Électeurs fantômes (Sybil)}
+{Fabriquer autant de voix qu'on veut.}
+{Aucune.}
+{(1) \texttt{attaqueF7\_creerFantomes(5)} déploie 5 contrats \texttt{Fantome} et les inscrit. (2) \texttt{attaqueF7\_faireVoterFantomes(1)}.}
+{\texttt{obtenirResultat(1)} = 5, \texttt{totalVotes} = 5, avec cinq événements \texttt{ElecteurInscrit} puis cinq \texttt{VoteExprime}. Test : \texttt{test\_F7\_electeurs\_fantomes}.}
+{\captureRemix{remix-F7}{Remix : cinq fantômes inscrits et resultats(1) = 5}}
+
+
+\attaque{F8 --- Double vote par réinscription}
+{Faire voter plusieurs fois un même électeur.}
+{Aucune : le contrat d'attaque s'inscrit lui-même.}
+{(1) \texttt{attaqueF8\_doubleVote(0, 4)} répète 4 fois : \texttt{inscrireElecteur(this)} puis \texttt{voter(0)}.}
+{Toutes les transactions réussissent : \texttt{obtenirResultat(0)} = 4 et \texttt{totalVotes} = 4 pour un seul électeur. La règle « un vote par électeur » est inopérante. Test : \texttt{test\_F8\_double\_vote\_par\_reinscription}.}
+{\captureRemix{remix-F8}{Remix : un seul électeur, quatre voix (resultats(0) = 4, totalVotes = 4)}}
+
+
+\attaque{F9 --- Désinscription après vote et censure}
+{Effacer un électeur (avant ou après son vote), et lui faire revoter.}
+{Bob a voté (option~1) ; Carol n'a pas encore voté.}
+{(1) \texttt{attaqueF9\_desinscrire(bob)}. (2) \texttt{attaqueF9\_desinscrire(carol)}. (3) L'administrateur (ou n'importe qui) réinscrit Bob, qui revote.}
+{Après (1) : \texttt{electeurs(bob)} = (\texttt{false}, \texttt{false}, 0) mais \texttt{resultats[1]} = 1 et \texttt{totalVotes} = 1 : registre et compteurs incohérents. Après (2) : Carol obtient \texttt{"Non inscrit"}. Après (3) : \texttt{resultats[1]} = 2 pour un seul électeur. Aucun événement de désinscription. Tests : \texttt{test\_F9\_...}.}
+{\captureRemix{remix-F9}{Remix : electeurs(Bob) effacé alors que resultats(1) vaut toujours 1}}
+
+
+\attaque{F10 --- Prise de contrôle administrateur}
+{Devenir administrateur.}
+{Aucune.}
+{(1) \texttt{attaqueF10\_prendreAdmin()}.}
+{\texttt{administrateur()} passe de l'adresse de l'administrateur légitime à celle du contrat attaquant. Test : \texttt{test\_F10\_prise\_de\_controle\_admin}.}
+{\captureRemix{remix-F10}{Remix : administrateur() avant et après l'attaque}}
+
+
+\attaque{F11 --- Annulation silencieuse}
+{Interrompre le scrutin sans laisser de trace.}
+{Aucune.}
+{(1) \texttt{attaqueF11\_annuler()}.}
+{\texttt{estActif} = \texttt{false}, \textbf{zéro événement} dans les journaux ; le vote d'Alice échoue (\texttt{"Le scrutin n'est pas actif"}). Test : \texttt{test\_F11\_annulation\_silencieuse}.}
+{\captureRemix{remix-F11}{Remix : annulation sans aucun événement dans les journaux}}
+
+
+\attaque{F12 --- Vote non secret}
+{Connaître le choix de chaque électeur (pression, achat de vote).}
+{Un électeur a voté.}
+{(1) Alice vote~2. (2) \texttt{attaqueF12\_espionner(alice)}, ou lecture du getter \texttt{electeurs(alice)}, ou de l'événement \texttt{VoteExprime}.}
+{La valeur renvoyée est 2 ; l'événement \texttt{VoteExprime(alice, 2)} associe publiquement l'adresse au choix. Test : \texttt{test\_F12\_vote\_non\_secret}.}
+{\captureRemix{remix-F12}{Remix : événement VoteExprime et lecture du choix d'Alice}}
+
+
+\attaque{F13 --- Absence de traçabilité}
+{Agir sans laisser de preuve vérifiable.}
+{Aucune.}
+{(1) Enchaîner \texttt{prolonger}, \texttt{desinscrire}, \texttt{prendreAdmin}, \texttt{annuler}. (2) Lire les journaux d'événements. (3) Appeler \texttt{obtenirResultat(99)}.}
+{Aucun événement émis par ces quatre actions ; \texttt{obtenirResultat(99)} renvoie 0 sans erreur. Test : \texttt{test\_F13\_aucune\_trace\_des\_actions\_sensibles}.}
+{\captureRemix{remix-F13}{Remix : transactions sensibles sans aucun événement (logs vides)}}
+
+
+\subsection{Cohérence du système après attaque}
+Les attaques F2, F8 et F9 laissent le contrat dans un état où \texttt{totalVotes}, la somme des \texttt{resultats} et le registre \texttt{electeurs} ne concordent plus : \textbf{les résultats ne sont plus fiables}. Les attaques F1, F4, F6, F10 et F11 permettent de contrôler la durée, l'ouverture ou l'existence même du scrutin. En enchaînant F7 (ou F8) et F6, un attaquant peut produire le résultat de son choix puis clôturer lui-même le scrutin (F4).
+
+\newpage
+\section{Étape 3 --- Correction des failles et version sécurisée}
+\markboth{Étape 3 : corrections}{}
+La version sécurisée change \emph{la manière} dont le contrat réalise ses fonctions, jamais \emph{ce qu'il doit faire}. Les spécifications initiales sont donc intégralement conservées.
+
+\subsection{Principes de conception}
+Le fichier \texttt{DemosVote\_Securise.sol} (contrat \texttt{DemosVoteSecurise}) conserve \textbf{toutes les fonctions et signatures publiques} du contrat vulnérable. Seul le \emph{comment} change. Cela permet de réutiliser tel quel \texttt{DemosVote\_Attaquant.sol} à l'Étape 4. Les choix structurants sont :
+\begin{itemize}[nosep]
+  \item \textbf{Modificateur \texttt{onlyAdmin}} : unique point de contrôle d'accès, appliqué à toutes les fonctions sensibles (création, inscription, désinscription, prolongation, annulation, changement d'administrateur).
+  \item \textbf{Machine à états} \texttt{Etat \{Aucun, Ouvert, Cloture, Annule\}} à la place du booléen \texttt{estActif} : les transitions sont à sens unique et irréversibles.
+  \item \textbf{Un contrat = un scrutin} : la création n'est possible qu'une fois (\texttt{etat == Aucun}). Cela supprime à la racine le problème d'écrasement et de réinitialisation d'état. Pour une nouvelle élection, on redéploie le contrat.
+  \item \textbf{Clôture automatique par le temps} : \texttt{voter} refuse tout vote après \texttt{dateFin}, sans intervention de personne ; \texttt{cloturerScrutin} ne fait que publier le résultat après la fin.
+  \item \textbf{Bornes} : 2 à 20 options, durée de 1 à 720~h, prolongation unique de 1 à 24~h.
+  \item \textbf{Événements} pour chaque action sensible, et compteur public \texttt{nbInscrits} permettant de vérifier \texttt{totalVotes} $\leq$ \texttt{nbInscrits}.
+\end{itemize}
+
+\subsection{Extraits du code sécurisé}
+\begin{lstlisting}[caption={Extraits de \texttt{DemosVote\_Securise.sol} : contrôle d'accès, inscription, désinscription, prolongation.},label={lst:sec1}]
+modifier onlyAdmin() {
+    require(msg.sender == administrateur, "Reserve a l'administrateur");
+    _;
+}
+
+function inscrireElecteur(address compte) public onlyAdmin {
+    require(_inscriptionsOuvertes(), "Inscriptions closes");
+    require(compte != address(0), "Adresse invalide");
+    require(!electeurs[compte].estInscrit, "Deja inscrit");   // F8
+    electeurs[compte].estInscrit = true;
+    nbInscrits += 1;
+    emit ElecteurInscrit(compte);
+}
+
+function desinscrireElecteur(address compte) public onlyAdmin {
+    require(_inscriptionsOuvertes(), "Inscriptions closes");
+    require(electeurs[compte].estInscrit, "Non inscrit");
+    require(!electeurs[compte].aVote, "A deja vote");          // F9
+    electeurs[compte].estInscrit = false;   // pas de delete
+    nbInscrits -= 1;
+    emit ElecteurDesinscrit(compte);
+}
+
+function prolongerVote(uint nouvellesHeures) public onlyAdmin {
+    require(etat == Etat.Ouvert, "Le scrutin n'est pas actif");
+    require(block.timestamp <= scrutin.dateFin, "Vote ferme");
+    require(!aEteProlonge, "Deja prolonge");                   // F6
+    require(nouvellesHeures >= 1 &&
+            nouvellesHeures <= PROLONGATION_MAX_HEURES,
+            "Duree de prolongation invalide");
+    aEteProlonge = true;
+    uint ancienne = scrutin.dateFin;
+    scrutin.dateFin = ancienne + nouvellesHeures * 1 hours;
+    emit ScrutinProlonge(ancienne, scrutin.dateFin);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Extraits de \texttt{DemosVote\_Securise.sol} : vote, clôture automatique et machine à états.},label={lst:sec2}]
+enum Etat { Aucun, Ouvert, Cloture, Annule }
+
+function voter(uint indexOption) public {
+    require(etat == Etat.Ouvert, "Le scrutin n'est pas actif");
+    require(block.timestamp <= scrutin.dateFin, "Vote ferme"); // cloture auto
+    require(electeurs[msg.sender].estInscrit, "Non inscrit");
+    require(!electeurs[msg.sender].aVote, "A deja vote");
+    require(indexOption < scrutin.options.length, "Option invalide");
+    electeurs[msg.sender].aVote = true;       // effets d'abord
+    resultats[indexOption].nombreVotes += 1;
+    totalVotes += 1;
+    emit VoteExprime(msg.sender);             // l'option n'est plus publiee
+}
+
+function cloturerScrutin() public {
+    require(etat == Etat.Ouvert, "Scrutin non ouvert ou deja termine");
+    require(block.timestamp > scrutin.dateFin, "Le scrutin n'est pas termine");
+    etat = Etat.Cloture;                      // pas de rejeu possible
+    // ... recherche du gagnant, gestion de l'egalite et de l'absence de vote
+}
+\end{lstlisting}
+
+\subsection{Tableau de correspondance}
+\footnotesize
+\begin{longtable}{@{}p{0.8cm}p{2.0cm}p{2.4cm}p{4.2cm}p{4.6cm}@{}}
+\toprule
+\textbf{Faille} & \textbf{Catégorie} & \textbf{Problème} & \textbf{Correction apportée} & \textbf{Pourquoi elle élimine la faille}\\
+\midrule
+\endhead
+F1 & Contrôle d'accès & Création ouverte à tous & \texttt{onlyAdmin} sur \texttt{creerScrutin} ; création possible une seule fois (\texttt{etat == Aucun}) & Un tiers est refusé (\texttt{"Reserve a l'administrateur"}) ; même l'administrateur ne peut pas recréer un scrutin\\
+F2 & Logique métier & Écrasement, état non réinitialisé & Un seul scrutin par contrat ; aucun écrasement possible & \texttt{resultats}, \texttt{totalVotes} et \texttt{aVote} ne sont jamais réutilisés : l'état est cohérent par construction\\
+F3 & Validation des entrées & Durée nulle, options vides, tableau non borné & \texttt{require} sur question non vide, 2 à 20 options non vides, durée 1 à 720~h & Les scrutins inutilisables sont refusés ; les boucles sont bornées à 20 itérations\\
+F4 & Contrôle d'accès / logique & Clôture libre et prématurée & \texttt{cloturerScrutin} exige \texttt{etat == Ouvert} et \texttt{block.timestamp > dateFin} ; \texttt{voter} refuse tout vote après \texttt{dateFin} & Impossible de fermer avant l'heure ; la fin est effective sans intervention (clôture automatique)\\
+F5 & Logique métier & Gagnant fictif, égalité, rejeu & \texttt{etat = Cloture} avant l'émission ; détection de l'égalité et de l'absence de vote ; message explicite & Un seul \texttt{ResultatFinal} possible ; plus de gagnant inventé\\
+F6 & Contrôle d'accès / logique & Prolongation illimitée & \texttt{onlyAdmin}, avant \texttt{dateFin}, une seule fois (\texttt{aEteProlonge}), 1 à 24~h à partir de la fin actuelle, événement \texttt{ScrutinProlonge} & Durée maximale bornée et traçable ; impossible de rouvrir après expiration ou de raccourcir\\
+F7 & Contrôle d'accès & Inscription ouverte (Sybil) & \texttt{onlyAdmin}, adresse non nulle, inscriptions closes après \texttt{dateFin} & Seules les adresses validées par l'autorité sont inscrites ; \texttt{nbInscrits} rend le total contrôlable\\
+F8 & Logique métier & Double vote par réinscription & \texttt{require(!estInscrit, "Deja inscrit")} ; \texttt{aVote} n'est plus jamais remis à \texttt{false} & Le drapeau \texttt{aVote} est définitif : un vote par adresse inscrite\\
+F9 & Intégrité des données & Désinscription après vote, censure & \texttt{onlyAdmin} ; refus si \texttt{aVote} ; \texttt{estInscrit = false} au lieu de \texttt{delete} ; événement & Aucun vote ne devient orphelin ; un tiers ne peut plus censurer\\
+F10 & Contrôle d'accès & Prise de contrôle de l'admin & \texttt{onlyAdmin}, adresse non nulle et différente, événement \texttt{AdministrateurModifie} & Seul l'administrateur courant transfère le rôle, sans pouvoir le perdre vers l'adresse zéro\\
+F11 & Contrôle d'accès & Annulation libre et silencieuse & \texttt{onlyAdmin}, uniquement pendant le vote, état \texttt{Annule} irréversible, votes conservés, événement \texttt{ScrutinAnnule} & L'annulation est réservée, tracée et impossible après la fin ; aucune donnée n'est effacée\\
+F12 & Confidentialité & Choix de chaque électeur public & \texttt{voteChoisi} n'est plus stocké ; l'événement \texttt{VoteExprime} ne contient plus l'option & Le contrat ne publie plus le lien adresse/choix (limite résiduelle ci-dessous)\\
+F13 & Traçabilité & Actions sans événement, index non contrôlé & Événements pour toutes les actions sensibles ; \texttt{obtenirResultat} revert si l'index est invalide ; \texttt{nbInscrits} & L'historique est vérifiable ; plus de valeur 0 trompeuse\\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\subsection{Fonctionnalités préservées}
+Création du scrutin, inscription des électeurs, vote unique, consultation publique des résultats pendant et après le scrutin, clôture après la date limite, intégrité (aucun vote modifiable ni supprimable) et transparence (événements) restent assurés.
+
+\subsection{Limites résiduelles}
+\begin{itemize}[nosep]
+  \item \textbf{Confiance dans l'administrateur} : il choisit qui est inscrit et peut annuler ou prolonger (une fois) pendant le vote. Ces actions sont désormais bornées et tracées par des événements, mais la confiance n'est pas supprimée. Une gouvernance multisignature serait une amélioration.
+  \item \textbf{Secret du vote (F12)} : la transaction \texttt{voter(index)} reste lisible dans le \emph{calldata} sur une blockchain publique. Un vrai secret exigerait un schéma \emph{commit-reveal} ou une preuve à divulgation nulle, ce qui modifierait l'interface et sort du périmètre.
+  \item \textbf{Unicité réelle des électeurs (F13)} : le contrat garantit une voix par adresse inscrite, pas une voix par personne. Cela repose sur la vérification d'identité hors chaîne par l'autorité.
+  \item \textbf{Un scrutin par contrat} : choix volontaire de simplicité et de sûreté.
+\end{itemize}
+
+\newpage
+\section{Étape 4 --- Tests de résistance après correction}
+\markboth{Étape 4 : tests de résistance}{}
+Cette dernière étape vérifie que la version corrigée résiste aux treize attaques. Le contrat d'attaque \texttt{DemosVote\_Attaquant.sol} est réutilisé \emph{sans aucune modification} : il s'appuie sur l'interface \texttt{IDemosVote}, que les deux contrats satisfont.
+
+\subsection{Méthode}
+\begin{itemize}[nosep]
+  \item \textbf{Remix} : les mêmes fonctions d'attaque sont relancées sur \texttt{DemosVoteSecurise} ; la capture porte sur le message de revert de la transaction.
+  \item \textbf{Foundry} : 24 tests dans \texttt{test/DemosVote\_Securise.t.sol}. Contrairement à l'Étape~2, un test \emph{réussit} lorsque l'attaque est \emph{bloquée}, avec le message d'erreur attendu (\texttt{vm.expectRevert}).
+  \item \textbf{Complétude} : un test rejoue en une fois douze fonctions d'attaque après des votes légitimes, vérifie qu'aucune n'aboutit, puis que résultats, administrateur et état sont inchangés.
+\end{itemize}
+
+\subsection{Comparaison avant et après correction}
+\footnotesize
+\begin{longtable}{@{}p{0.8cm}p{3.8cm}p{5.6cm}p{2.6cm}@{}}
+\toprule
+\textbf{Faille} & \textbf{Contrat vulnérable} & \textbf{Contrat sécurisé (message de revert)} & \textbf{Test}\\
+\midrule
+\endhead
+F1 & Scrutin écrasé par un tiers & \texttt{"Reserve a l'administrateur"} ; l'administrateur lui-même : \texttt{"Un scrutin existe deja"} & \texttt{test\_F1\_}\\
+F2 & \texttt{totalVotes} incohérent, électeur bloqué & Attaque refusée ; \texttt{totalVotes} = 1 et résultats inchangés & \texttt{test\_F2\_}\\
+F3 & Durée nulle, scrutin vide, clôture en panic & Attaque refusée ; côté admin : \texttt{"Duree invalide"}, \texttt{"Nombre d'options invalide"}, \texttt{"Question vide"}, \texttt{"Option vide"} & \texttt{test\_F3\_}\\
+F4 & Clôture à tout moment par un tiers & \texttt{"Le scrutin n'est pas termine"} & \texttt{test\_F4\_}\\
+F5 & Gagnant fictif, égalité masquée, clôture rejouable & \texttt{ResultatFinal("Aucun gagnant (egalite ou aucun vote)")} ; rejeu : \texttt{"Scrutin non ouvert ou deja termine"} & \texttt{test\_F5\_}\\
+F6 & Prolongation illimitée, vote rouvert & Tiers : \texttt{"Reserve a l'administrateur"} ; admin : \texttt{"Deja prolonge"}, \texttt{"Vote ferme"}, \texttt{"Duree de prolongation invalide"} & \texttt{test\_F6\_}\\
+F7 & 5 électeurs fantômes, 5 voix & \texttt{"Reserve a l'administrateur"} ; \texttt{"Adresse invalide"} ; \texttt{"Inscriptions closes"} & \texttt{test\_F7\_}\\
+F8 & 1 électeur, 4 voix & \texttt{"Reserve a l'administrateur"} ; \texttt{"Deja inscrit"} ; \texttt{"A deja vote"} & \texttt{test\_F8\_}\\
+F9 & Électeur effacé, vote conservé, revote possible & \texttt{"Reserve a l'administrateur"} ; admin : \texttt{"A deja vote"} & \texttt{test\_F9\_}\\
+F10 & Administrateur pris par un tiers & \texttt{"Reserve a l'administrateur"} ; \texttt{"Adresse invalide"} ; \texttt{"Deja administrateur"} & \texttt{test\_F10\_}\\
+F11 & Annulation silencieuse par un tiers & \texttt{"Reserve a l'administrateur"} ; après la fin : \texttt{"Vote ferme"} ; événement \texttt{ScrutinAnnule} & \texttt{test\_F11\_}\\
+F12 & Choix lisible dans le getter et l'événement & \texttt{voteChoisi} = 0 ; événement sans option (une seule \emph{topic}, données vides) & \texttt{test\_F12\_}\\
+F13 & Aucun événement ; index invalide renvoie 0 & Un événement par action sensible ; \texttt{"Option invalide"} & \texttt{test\_F13\_}\\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\captureRemix{remix-securise-F8}{Remix sur le contrat sécurisé : l'attaque F8 (double vote) est refusée avec « Reserve a l'administrateur »}
+\captureRemix{remix-securise-F10}{Remix sur le contrat sécurisé : la prise de contrôle de l'administrateur (F10) est refusée}
+\captureRemix{remix-securise-F6}{Remix sur le contrat sécurisé : la prolongation par un tiers (F6) est refusée avec « Reserve a l'administrateur »}
+
+\subsection{Propriétés exigées par le sujet}
+Quatre propriétés sont prouvées par des tests dédiés.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Propriété} & \textbf{Test Foundry}\\
+\midrule
+Chaque attaque est rejetée & \texttt{test\_F1\_} à \texttt{test\_F13\_} et \texttt{test\_lesResultatsNePeuventPasEtreAlteres}\\
+Un électeur ne vote qu'une fois & \texttt{test\_unElecteurNeVoteQuUneFois}, \texttt{test\_F8\_double\_vote\_impossible}\\
+Le scrutin se ferme à la date prévue & \texttt{test\_leScrutinSeFermeALaDatePrevue}\\
+Les résultats sont fiables et inaltérables & \texttt{test\_lesResultatsNePeuventPasEtreAlteres}, \texttt{testFuzz\_totalVotes\_egal\_somme\_des\_resultats}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{lstlisting}[caption={Test de la clôture automatique : valide à l'instant exact de la fin, refusé une seconde après, sans intervention.},label={lst:test}]
+function test_leScrutinSeFermeALaDatePrevue() public {
+    (, , uint fin, ) = cible.scrutin();
+    vm.warp(fin);                       // instant exact de la fin
+    assertTrue(cible.estActif());
+    vm.prank(alice);
+    cible.voter(0);                     // encore valide
+    vm.warp(fin + 1);                   // une seconde apres
+    assertFalse(cible.estActif());
+    vm.prank(bob);
+    vm.expectRevert("Vote ferme");
+    cible.voter(0);
+    assertEq(cible.totalVotes(), 1);
+}
+\end{lstlisting}
+
+Le test de fuzzing \texttt{testFuzz\_totalVotes\_egal\_somme\_des\_resultats} exécute 256 combinaisons aléatoires de choix et vérifie l'invariant \emph{somme des résultats = \texttt{totalVotes}}.
+
+\subsection{Les fonctionnalités légitimes fonctionnent toujours}
+Le test \texttt{test\_parcours\_legitime\_complet} déroule le scénario nominal : trois électeurs inscrits votent, les résultats sont consultables en cours de scrutin, \texttt{totalVotes} reste inférieur ou égal à \texttt{nbInscrits}, le scrutin se ferme à la date limite, puis la clôture émet \texttt{ResultatFinal("Pour", 2)} et fait passer l'état à \texttt{Cloture}. Les actions d'administration légitimes (désinscrire un électeur n'ayant pas voté, prolonger une fois, annuler pendant le vote, transférer le rôle d'administrateur) sont également couvertes.
+
+\subsection{Résultats globaux}
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Suite} & \textbf{Tests} & \textbf{Résultat}\\
+\midrule
+\texttt{DemosVote\_Vulnerable.t.sol} (attaques réussies) & 18 & 18 réussis\\
+\texttt{DemosVote\_Securise.t.sol} (attaques bloquées) & 24 & 24 réussis\\
+\midrule
+\textbf{Total} & \textbf{42} & \textbf{0 échec}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Couverture de \texttt{DemosVote\_Securise.sol}} & \textbf{Taux}\\
+\midrule
+Lignes & 100\,\% (95/95)\\
+Instructions & 100\,\% (93/93)\\
+Fonctions & 100\,\% (15/15)\\
+Branches & 93,65\,\% (59/63)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\captureForge{forge-securise-global}{Sortie de \texttt{forge test} sur le contrat sécurisé : 24 tests réussis, toutes les attaques bloquées}
+\captureForge{forge-couverture}{Sortie de \texttt{forge coverage} pour \texttt{DemosVote\_Securise.sol}}
+\captureForge{forge-trace-F8-securise}{Trace \texttt{-vvvv} du test F8 : le revert « Reserve a l'administrateur » remonte depuis \texttt{inscrireElecteur}}
+
+\subsection{Analyse critique}
+Toutes les attaques de l'Étape~2 échouent désormais, et les résultats de l'Étape~2 sur le contrat vulnérable constituent le témoin : les mêmes appels y aboutissaient. Deux nuances méritent d'être soulignées.
+\begin{itemize}[nosep]
+  \item Les tests prouvent que les attaques \emph{identifiées} sont bloquées ; ils ne prouvent pas l'absence de toute autre faille. Un outil d'analyse statique (Slither) ou de fuzzing avancé (Echidna) compléterait utilement cette preuve.
+  \item Plusieurs corrections déplacent la confiance plutôt qu'elles ne la suppriment : l'administrateur choisit les électeurs. Ses pouvoirs sont bornés et tracés, non supprimés.
+\end{itemize}
+
+\newpage
+\section{Conclusion}
+\markboth{Conclusion}{}
+Ce projet a permis de parcourir l'ensemble du cycle de sécurisation d'un contrat intelligent. L'audit manuel a révélé \textbf{treize failles}, dont sept critiques, dont l'origine commune est frappante : le rôle d'administrateur est déclaré mais jamais vérifié. Les attaques écrites en Solidity ont montré des conséquences concrètes et graves : un électeur qui vote quatre fois, des électeurs fantômes, un scrutin prolongé indéfiniment ou clôturé par un tiers, un administrateur dépossédé par n'importe qui. Les corrections, centrées sur un contrôle d'accès systématique, une machine à états à transitions irréversibles et une clôture réellement automatique, suppriment ces scénarios, comme l'établissent 42 tests Foundry et une couverture complète du code sécurisé.
+
+\subsection*{Enseignements}
+\begin{itemize}[nosep]
+  \item Sur une blockchain, \emph{toute fonction \texttt{public} est une porte ouverte} tant qu'elle n'est pas explicitement protégée.
+  \item Un état d'un contrat doit être pensé comme une machine à états : les transitions autorisées sont listées, les autres sont rejetées.
+  \item Les invariants (un électeur, une voix ; somme des résultats égale au total) doivent être testés, y compris par fuzzing.
+  \item Les événements font partie de la sécurité : sans trace, une action malveillante n'est pas auditable.
+\end{itemize}
+
+\subsection*{Limites et perspectives}
+\begin{itemize}[nosep]
+  \item \textbf{Secret du vote} : le paramètre de \texttt{voter} reste visible dans la transaction. Un schéma \emph{commit-reveal} ou une preuve à divulgation nulle serait nécessaire.
+  \item \textbf{Confiance dans l'administrateur} : une gouvernance multisignature, avec délai (\emph{timelock}), la réduirait.
+  \item \textbf{Identité réelle} : le contrat garantit une voix par adresse inscrite, pas par personne ; la vérification d'identité reste hors chaîne.
+  \item \textbf{Outillage} : analyse statique (Slither), fuzzing (Echidna) et revue par un tiers avant tout déploiement réel.
+\end{itemize}
+
+\appendix
+\section{Structure du dépôt Git}
+\begin{verbatim}
+DemosVote/
+|-- src/
+|   |-- DemosVote_vulnerable.sol     (contrat fourni)
+|   |-- DemosVote_Attaquant.sol      (Etape 2)
+|   `-- DemosVote_Securise.sol       (Etape 3)
+|-- test/
+|   |-- DemosVote_Vulnerable.t.sol   (18 tests : attaques reussies)
+|   `-- DemosVote_Securise.t.sol     (24 tests : attaques bloquees)
+|-- docs/                            (rapport, presentation, captures)
+|-- foundry.toml
+`-- README.md
+\end{verbatim}
+
+\section{Reproduire les résultats}
+\begin{verbatim}
+# Installation (Linux / macOS / WSL / Kali)
+curl -L https://foundry.paradigm.xyz | bash
+foundryup
+
+# Depuis la racine du depot
+forge install foundry-rs/forge-std
+forge test -vv                                  # les 42 tests
+forge test --match-contract DemosVoteSecuriseTest
+forge test --match-test test_F8_ -vvvv          # un test, avec trace
+forge coverage --match-contract DemosVoteSecuriseTest
+\end{verbatim}
+
+\section{Liste des captures à insérer}
+Toutes les images se placent dans le dossier \texttt{images/} du projet Overleaf, au format PNG.
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Fichier} & \textbf{Contenu}\\
+\midrule
+\texttt{remix-F1} à \texttt{remix-F13} & Observations Remix sur le contrat vulnérable (Étape 2), une capture par faille\\
+
+\texttt{forge-vulnerable-global} & \texttt{forge test} sur le contrat vulnérable (18 réussis)\\
+\texttt{remix-securise-F6}, \texttt{F8}, \texttt{F10} & Attaques refusées sur le contrat sécurisé (Étape 4)\\
+\texttt{forge-securise-global} & \texttt{forge test} sur le contrat sécurisé (24 réussis)\\
+\texttt{forge-couverture} & \texttt{forge coverage}\\
+\texttt{forge-trace-F8-securise} & Trace \texttt{-vvvv} du test F8 sécurisé\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\end{document}
